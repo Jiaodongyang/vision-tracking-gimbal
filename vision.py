@@ -43,3 +43,27 @@ def find_red_ball(frame):
     cy = int(M["m01"] / M["m00"])
     
     return (cx, cy), mask
+
+def calc_error(center,frame_shape):
+    """
+    计算红球中心和画面中心的偏差
+    参数：
+        center:红球中心(cx,cy)
+        frame_shape:画面的(高，宽，通道数)
+    返回：
+        (err_x,err_y):水平和垂直偏差(像素)
+        偏差为正 = 红球偏右/偏下，为负 = 偏左/偏上
+    """
+    frame_h, frame_w=frame_shape[:2]
+
+    if center is None:
+        return None
+
+    cx,cy = center 
+    center_x = frame_w // 2
+    center_y = frame_h // 2
+
+    err_x = cx - center_x
+    err_y = cy - center_y
+
+    return (err_x,err_y)
