@@ -18,17 +18,48 @@ cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 # 自动曝光先留着——固定曝光后低光下曝光时间变长，帧率会掉，反而更卡
 cap.set(cv2.CAP_PROP_AUTO_WB, 0)
 
+print(
+    "摄像头实际参数："
+    f"{int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x"
+    f"{int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}, "
+    f"报告 FPS={cap.get(cv2.CAP_PROP_FPS):.1f}"
+)
+
 # ==================== 时间滤波 ====================
 smooth_center = None
-SMOOTH_A = 0.3      # 越小越平滑但越迟钝；越大越跟手但越抖
+SMOOTH_A = 1.0      # 越小越平滑但越迟钝；越大越跟手但越抖
 
-prev_t = time.time()
+FPS_REFRESH = 0.5
+fps = 0.0
+fps_frames = 0
+fps_start = time.perf_counter()
+latest_frame = None
+
+
+def on_mouse(event, x, y, flags, param):
+    """点击画面时打印该像素的 HSV 值，便于调试颜色阈值。"""
+    if event != cv2.EVENT_LBUTTONDOWN or latest_frame is None:
+        return
+
+    frame_h, frame_w = latest_frame.shape[:2]
+    if not (0 <= x < frame_w and 0 <= y < frame_h):
+        return
+
+    hsv = cv2.cvtColor(latest_frame, cv2.COLOR_BGR2HSV)
+    h, s, v = hsv[y, x]
+    print(f"({x},{y})  H={h}  S={s}  V={v}")
+
+
+cv2.namedWindow("frame")
+cv2.setMouseCallback("frame", on_mouse)
 
 while True:
     ret, frame = cap.read()
     if not ret:
         break
+    fps_frames += 1
     frame = cv2.flip(frame, 1)
+    latest_frame = frame
 
     # 找红球：返回 (中心, 掩膜, 半径)
     center, mask, radius = find_red_ball(frame)
@@ -65,9 +96,12 @@ while True:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 0), 2)
 
     # 显示帧率：判断"卡"是延迟还是算力不够
-    now = time.time()
-    fps = 1.0 / max(now - prev_t, 1e-6)
-    prev_t = now
+    now = time.perf_counter()
+    elapsed = now - fps_start
+    if elapsed >= FPS_REFRESH:
+        fps = fps_frames / elapsed
+        fps_frames = 0
+        fps_start = now
     cv2.putText(frame, f"FPS {fps:.0f}", (20, frame.shape[0] - 15),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
