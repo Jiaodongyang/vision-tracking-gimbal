@@ -3,10 +3,10 @@ import numpy as np
 
 # ==================== 参数：红色的 HSV 范围 ====================
 # 红色在 HSV 里分两段（绕了一圈），所以有两组范围
-LOWER_RED1 = np.array([0, 120, 70])     # 红1下限
+LOWER_RED1 = np.array([0,   170, 70])     # 红1下限
 UPPER_RED1 = np.array([10, 255, 255])   # 红1上限
 
-LOWER_RED2 = np.array([170, 120, 70])   # 红2下限
+LOWER_RED2 = np.array([170, 170, 70])   # 红2下限
 UPPER_RED2 = np.array([180, 255, 255])  # 红2上限
 
 # 小于这个像素面积的轮廓一律当噪点丢掉
@@ -30,7 +30,7 @@ def find_red_ball(frame):
     mask = cv2.bitwise_or(mask1, mask2)
     
     # 3. 形态学：先开运算去噪点，再闭运算补反光造成的洞
-    kernel = np.ones((5, 5), np.uint8)
+    kernel = np.ones((7, 7), np.uint8)
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
     
