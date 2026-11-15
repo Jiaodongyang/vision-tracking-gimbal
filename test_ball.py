@@ -37,7 +37,10 @@ while True:
 
     # 在画面上画出来
     if smooth_center is not None:
-        cv2.circle(frame, smooth_center, radius, (0, 255, 0), 3)
+        # 细圈 + 小十字：比粗圈更能看清"到底对在哪个点"
+        cv2.circle(frame, smooth_center, radius, (0, 255, 0), 2)
+        cv2.drawMarker(frame, smooth_center, (0, 255, 0),
+                       cv2.MARKER_CROSS, 14, 2)
         cv2.putText(frame, f"red ball {smooth_center}", (20, 40),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 

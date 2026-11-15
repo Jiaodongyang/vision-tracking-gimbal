@@ -55,9 +55,11 @@ def find_red_ball(frame):
     cy = int(M["m01"] / M["m00"])
 
     # 8. 算半径
-    _, radius = cv2.minEnclosingCircle(biggest)
+    # 用面积反推等效圆半径 sqrt(area/π)，而不是 minEnclosingCircle：
+    # 后者必须包住轮廓上的每个点，一根小毛刺就会把半径撑大
+    radius = int(np.sqrt(cv2.contourArea(biggest) / np.pi))
 
-    return (cx, cy), mask, int(radius)
+    return (cx, cy), mask, radius
 
 def calc_error(center,frame_shape):
     """
