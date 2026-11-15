@@ -3,22 +3,42 @@ from vision import find_red_ball, calc_error
 
 cap = cv2.VideoCapture(0)
 
+# 关掉自动白平衡/自动曝光，减少阈值漂移
+# （不同摄像头支持程度不同，设不上也不影响运行）
+cap.set(cv2.CAP_PROP_AUTO_WB, 0)
+cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)
+
+# 时间滤波用的"上一次的位置"
+smooth_center = None
+SMOOTH_A = 0.3      # 越小越平滑、越迟钝
+
 while True:
     ret, frame = cap.read()
     if not ret:
         break
     frame = cv2.flip(frame, 1)
 
-    # 找红球
-    center, mask = find_red_ball(frame)
+    # 找红球：现在返回 (中心, 掩膜, 半径)
+    center, mask, radius = find_red_ball(frame)
 
-    # 算偏差：没找到球时 calc_error 返回 None
-    error = calc_error(center, frame.shape)
+    # 时间滤波：把这一帧的结果和上一帧做平滑，减少抖动
+    if center is None:
+        smooth_center = None          # 丢球就清零，避免追着旧位置
+    elif smooth_center is None:
+        smooth_center = center
+    else:
+        smooth_center = (
+            int(smooth_center[0] + SMOOTH_A * (center[0] - smooth_center[0])),
+            int(smooth_center[1] + SMOOTH_A * (center[1] - smooth_center[1])),
+        )
+
+    # 用平滑后的中心算偏差（控制用这个，不是原始 center）
+    error = calc_error(smooth_center, frame.shape)
 
     # 在画面上画出来
-    if center is not None:
-        cv2.circle(frame, center, 15, (0, 255, 0), 3)
-        cv2.putText(frame, f"red ball {center}", (20, 40),
+    if smooth_center is not None:
+        cv2.circle(frame, smooth_center, radius, (0, 255, 0), 3)
+        cv2.putText(frame, f"red ball {smooth_center}", (20, 40),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
         if error is not None:
