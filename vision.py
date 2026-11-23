@@ -3,10 +3,10 @@ import numpy as np
 
 # ==================== 参数：红色的 HSV 范围 ====================
 # 红色在 HSV 里分两段（绕了一圈），所以有两组范围
-LOWER_RED1 = np.array([0,   170, 70])     # 红1下限
+LOWER_RED1 = np.array([0,   120, 50])     # 红1下限
 UPPER_RED1 = np.array([10, 255, 255])   # 红1上限
 
-LOWER_RED2 = np.array([170, 170, 70])   # 红2下限
+LOWER_RED2 = np.array([170, 120, 50])   # 红2下限
 UPPER_RED2 = np.array([180, 255, 255])  # 红2上限
 
 # 小于这个像素面积的轮廓一律当噪点丢掉
