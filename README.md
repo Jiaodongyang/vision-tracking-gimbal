@@ -2,7 +2,7 @@
 
 基于 `OpenMV Cam H7 Plus + STM32` 的二自由度视觉追踪云台。OpenMV 负责识别蓝色瓶盖并计算目标相对画面中心的像素误差，STM32 根据串口误差执行 P 型位置增量控制，通过 TIM2 输出 50 Hz PWM 驱动 Pan/Tilt 两个 SG90。
 
-> 当前主线以 `openmv/gimbal_track.py` 和 STM32 `vision_tracker.c` 为准。仓库中“笔记本 + OpenCV + 红球 + pyserial”的代码只保留为历史方案，不是当前运行链路。
+> 当前 OpenMV 主线以 `openmv/gimbal_track.py` 为准。STM32 串口解析、P 型位置增量控制和 TIM2 PWM 固件已在本机工程实现，但源码尚未纳入本仓库；本文记录其协议、引脚、参数和验收步骤。仓库中“笔记本 + OpenCV + 红球 + pyserial”的代码只保留为历史方案，不是当前运行链路。
 
 ## 当前链路
 
@@ -101,7 +101,7 @@ position = clamp(position + step, -1000, 1000)
 
 1. 用 OpenMV IDE 打开 `openmv/gimbal_track.py`，确认帧缓冲中瓶盖被稳定框选。
 2. 在 OpenMV IDE 串口终端确认出现 `GIMBAL_TRACK_READY` 和 `TRACK` 调试行。
-3. 编译并下载 STM32 工程，保持 OpenMV 与 STM32 共地、串口 TX/RX 交叉。
+3. 编译并下载本机已有的 STM32 工程，保持 OpenMV 与 STM32 共地、串口 TX/RX 交叉。
 4. 先架空云台，用手遮挡目标观察 `E/L` 行为，再装回机械结构做行程测试。
 5. 最后才调整控制方向、Kp、死区和舵机行程。
 
