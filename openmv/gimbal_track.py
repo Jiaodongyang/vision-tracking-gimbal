@@ -13,6 +13,9 @@ MIN_WIDTH = 10
 MIN_HEIGHT = 10
 MIN_ROUNDNESS = 0.28
 MAX_ASPECT_ERROR = 0.60
+MAX_PIXELS = 25000
+EDGE_MARGIN = 8
+MAX_TRACK_JUMP = 100
 
 SMOOTH_ALPHA = 0.55
 LOCK_FRAMES = 3
@@ -22,7 +25,7 @@ SEND_INTERVAL_MS = 40
 DEBUG_INTERVAL_MS = 500
 
 
-def find_target(img):
+def find_target(img, last_raw_x, last_raw_y):
     blobs = img.find_blobs(
         TARGET_THRESHOLDS,
         pixels_threshold=MIN_PIXELS,
@@ -36,11 +39,32 @@ def find_target(img):
     for blob in blobs:
         if blob.pixels < MIN_PIXELS:
             continue
+        if blob.pixels > MAX_PIXELS:
+            continue
         if blob.w < MIN_WIDTH or blob.h < MIN_HEIGHT:
             continue
         if abs((blob.w / blob.h) - 1.0) > MAX_ASPECT_ERROR:
             continue
         if blob.roundness < MIN_ROUNDNESS:
+            continue
+
+        blob_x, blob_y, blob_w, blob_h = blob.rect
+        if (
+            blob_x < EDGE_MARGIN
+            or blob_y < EDGE_MARGIN
+            or blob_x + blob_w > img.width() - EDGE_MARGIN
+            or blob_y + blob_h > img.height() - EDGE_MARGIN
+        ):
+            continue
+
+        # Reject discontinuous jumps so a cyan cable or bracket cannot pull the
+        # gimbal to the opposite side of the frame. The gate uses raw centres.
+        if (
+            last_raw_x is not None
+            and last_raw_y is not None
+            and abs(blob.cx - last_raw_x) + abs(blob.cy - last_raw_y)
+            > MAX_TRACK_JUMP
+        ):
             continue
 
         score = blob.pixels * (0.5 + blob.roundness)
@@ -57,37 +81,55 @@ sensor.set_framesize(sensor.QVGA)
 sensor.set_vflip(True)
 sensor.set_hmirror(True)
 
-# Let auto exposure and white balance settle, then lock them so the threshold
-# does not drift when the scene brightness changes.
+# Let automatic camera controls settle, then lock the current exposure, gain,
+# and white balance so the colour threshold remains repeatable during a run.
+# Restart the script after a major lighting change to relearn a suitable exposure.
 sensor.skip_frames(time=2000)
+sensor.set_auto_exposure(False)
 sensor.set_auto_gain(False)
 sensor.set_auto_whitebal(False)
 sensor.skip_frames(time=300)
 
 link = machine.UART(3, UART_BAUD)
 clock = time.clock()
+uart_errors = 0
+
+
+def send_line(line):
+    global uart_errors
+
+    try:
+        return link.write(line)
+    except Exception:
+        # Keep the vision loop alive after a transient UART failure. The counter
+        # makes lost writes visible during the next debug report.
+        uart_errors += 1
+        return None
 
 smooth_x = None
 smooth_y = None
 candidate_x = None
 candidate_y = None
+last_raw_x = None
+last_raw_y = None
 lock_count = 0
 lost_frames = 0
 last_send_ms = time.ticks_ms()
 last_debug_ms = time.ticks_ms()
-last_error = (0, 0)
 
 print("GIMBAL_TRACK_READY")
 
 while True:
     clock.tick()
     img = sensor.snapshot()
-    blob = find_target(img)
+    blob = find_target(img, last_raw_x, last_raw_y)
     now_ms = time.ticks_ms()
 
     if blob is not None:
         raw_x = blob.cx
         raw_y = blob.cy
+        last_raw_x = raw_x
+        last_raw_y = raw_y
 
         if smooth_x is None:
             smooth_x = raw_x
@@ -119,17 +161,20 @@ while True:
             smooth_y = None
             candidate_x = None
             candidate_y = None
+            last_raw_x = None
+            last_raw_y = None
             lock_count = 0
 
     centre_x = img.width() // 2
     centre_y = img.height() // 2
     img.draw_cross((centre_x, centre_y), color=(0, 255, 0), size=7)
 
-    tracking = lock_count >= LOCK_FRAMES and smooth_x is not None
+    # A held coordinate may be used for smoothing, but it must never be sent as
+    # a valid tracking error when the current frame has no detected target.
+    tracking = blob is not None and lock_count >= LOCK_FRAMES and smooth_x is not None
     if tracking:
         error_x = smooth_x - centre_x
         error_y = smooth_y - centre_y
-        last_error = (error_x, error_y)
         img.draw_cross((smooth_x, smooth_y), color=(0, 255, 0), size=6)
         img.draw_string(
             (4, 4),
@@ -148,13 +193,19 @@ while True:
     if time.ticks_diff(now_ms, last_send_ms) >= SEND_INTERVAL_MS:
         last_send_ms = now_ms
         if tracking:
-            link.write("E,%d,%d\n" % (error_x, error_y))
+            send_line("E,%d,%d\n" % (error_x, error_y))
         else:
-            link.write("L\n")
+            send_line("L\n")
 
     if time.ticks_diff(now_ms, last_debug_ms) >= DEBUG_INTERVAL_MS:
         last_debug_ms = now_ms
-        print(
-            "TRACK,%d,%d,%d,%.1f"
-            % (tracking, last_error[0], last_error[1], clock.fps())
-        )
+        if tracking:
+            print(
+                "TRACK,1,%d,%d,%.1f,%d"
+                % (error_x, error_y, clock.fps(), uart_errors)
+            )
+        else:
+            print(
+                "TRACK,0,0,0,%.1f,%d"
+                % (clock.fps(), uart_errors)
+            )
